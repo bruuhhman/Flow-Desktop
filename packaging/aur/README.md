@@ -1,6 +1,6 @@
 # AUR packages
 
-Three Arch User Repository packages:
+Four Arch User Repository packages:
 
 - `flow-desktop-bin` repackages the release `.deb` (x86_64 and aarch64).
 - `flow-desktop` builds the tagged source with `pnpm tauri build --bundles deb`
@@ -8,17 +8,24 @@ Three Arch User Repository packages:
 - `flow-desktop-git` builds the latest `main` the same way. Its `pkgver()`
   turns `git describe` into e.g. `0.1.0beta3.r42.gabc1234`, which sorts after
   the `0.1.0beta3` release and before `0.1.0`.
+- `flow-desktop-nightly-appimage` repackages the nightly AppImage (x86_64 and
+  aarch64) extracted into `/usr/lib/flow-desktop-nightly` with a launcher at
+  `/usr/bin/flow-desktop-nightly`, so it bundles WebKitGTK, GStreamer and FFmpeg
+  without needing `fuse2`. It installs side by side with the other channels.
+  Because the rolling `nightly` release replaces previous filenames, run
+  `packaging/aur/flow-desktop-nightly-appimage/update.sh` before `makepkg -si`
+  to sync `pkgver` and `sha256sums` with the latest `SHA256SUMS`.
 
 `flow-desktop` and `flow-desktop-bin` follow every tagged release, betas
-included, and the three conflict with each other. A release tag maps to a
+included, and those three conflict with each other. A release tag maps to a
 pkgver without the dash: `v0.1.0-beta3` is `0.1.0beta3`, `v0.1.0` is `0.1.0`.
 The PKGBUILDs here stay pinned to the last release; the release workflow sets
 the new pkgver and checksums when it publishes. `flow-desktop-git` is never
 published from CI, and a change to its pkgver alone is not worth a commit.
 
-All three install the binary as `/usr/bin/flow-desktop` and point the desktop
-file's `Exec` and `StartupWMClass` at it. The `.deb` names the binary
-`flow-desktop` (`flow-desktop-beta` for prereleases); releases up to
+Those three `.deb`-based packages install the binary as `/usr/bin/flow-desktop`
+and point the desktop file's `Exec` and `StartupWMClass` at it. The `.deb` names
+the binary `flow-desktop` (`flow-desktop-beta` for prereleases); releases up to
 0.1.0-beta3 named it `flow`, which the AUR's `flow` packages own, so the
 install step renames whichever one it finds. Each package adds an empty
 `/usr/lib/<product>/distro-managed` marker so the in-app updater stays off.
@@ -26,5 +33,5 @@ install step renames whichever one it finds. Each package adds an empty
 `flow-desktop-git` reads the version from `package.json`.
 
 The block between the `Shared flow-desktop install steps` markers must stay
-identical in every PKGBUILD, since AUR packages can't share files. The AUR
-workflow checks this, and that each `.SRCINFO` matches its PKGBUILD.
+identical in those three PKGBUILDs, since AUR packages can't share files. The
+AUR workflow checks this, and that each `.SRCINFO` matches its PKGBUILD.

@@ -1,0 +1,90 @@
+# Maintainer: bruuhhman
+# Upstream: https://github.com/Flow-Tube/Flow-Desktop
+
+pkgname=flow-desktop-nightly-appimage
+_pkgname=flow-desktop-nightly
+pkgver=0.1.0nightly.2547
+pkgrel=1
+# Release filenames use 0.1.0-nightly.2547; pkgver cannot contain "-".
+_ver=${pkgver/nightly/-nightly}
+pkgdesc='Privacy-first YouTube and YouTube Music client, the desktop companion to Flow for Android (nightly AppImage)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/Flow-Tube/Flow-Desktop'
+license=('GPL-3.0-only')
+depends=(
+  'alsa-lib'
+  'bash'
+  'dbus'
+  'glib2'
+  'glibc'
+  'gtk3'
+  'hicolor-icon-theme'
+  'libglvnd'
+  'libusb'
+  'wayland'
+)
+optdepends=(
+  'libayatana-appindicator: music controls in the system tray'
+  'libva: hardware video decoding'
+  'nodejs: fallback for YouTube bot checks'
+)
+provides=("$_pkgname")
+conflicts=("$_pkgname")
+# The AppImage is prebuilt and bundles WebKitGTK, GStreamer and FFmpeg;
+# stripping would break bundled libraries, and extraction avoids fuse2.
+options=('!strip' '!debug')
+noextract=(
+  "$pkgname-$pkgver-x86_64.AppImage"
+  "$pkgname-$pkgver-aarch64.AppImage"
+)
+source_x86_64=("$pkgname-$pkgver-x86_64.AppImage::$url/releases/download/nightly/Flow-Nightly_${_ver}_linux-x64.AppImage")
+source_aarch64=("$pkgname-$pkgver-aarch64.AppImage::$url/releases/download/nightly/Flow-Nightly_${_ver}_linux-arm64.AppImage")
+sha256sums_x86_64=('dfb4d800b9148075d1403af026a71b9f7efd298d938157034b5f78b3475c3338')
+sha256sums_aarch64=('206a97007c3a725c52f8eda3ed22603538f16cce3c9250240ae860fa3e3db90f')
+
+prepare() {
+  local appimage
+  case $CARCH in
+    x86_64) appimage="$pkgname-$pkgver-x86_64.AppImage" ;;
+    aarch64) appimage="$pkgname-$pkgver-aarch64.AppImage" ;;
+  esac
+
+  chmod +x "$appimage"
+  rm -rf squashfs-root
+  "./$appimage" --appimage-extract >/dev/null
+}
+
+package() {
+  local appdir="$pkgdir/usr/lib/$_pkgname"
+  local product='Flow Nightly'
+  local resdir="$appdir/usr/lib/$product"
+  local desktop_src="squashfs-root/usr/share/applications/$product.desktop"
+
+  if [[ ! -f squashfs-root/AppRun || ! -f "squashfs-root/usr/lib/$product/sidecar/integrity.cjs" || ! -f $desktop_src ]]; then
+    error "The AppImage does not have the expected '$product' layout."
+    return 1
+  fi
+
+  install -dm755 "$pkgdir/usr/lib"
+  cp -a --no-preserve=ownership squashfs-root "$appdir"
+  chmod 755 "$appdir" "$appdir/AppRun"
+
+  # Set APPDIR explicitly so apprun-hooks/linuxdeploy-plugin-gstreamer.sh sees
+  # it before linuxdeploy-plugin-gtk.sh runs.
+  install -Dm755 /dev/stdin "$pkgdir/usr/bin/$_pkgname" <<EOF
+#!/bin/sh
+export APPDIR=/usr/lib/$_pkgname
+exec /usr/lib/$_pkgname/AppRun "\$@"
+EOF
+
+  install -Dm644 "$desktop_src" "$pkgdir/usr/share/applications/$product.desktop"
+  local icon rel
+  while IFS= read -r -d '' icon; do
+    rel=${icon#squashfs-root/usr/share/icons/}
+    install -Dm644 "$icon" "$pkgdir/usr/share/icons/$rel"
+  done < <(find squashfs-root/usr/share/icons/hicolor -type f -print0)
+
+  # Tells Flow that pacman owns its updates, so the in-app updater stays off
+  # and runtime flow:// registration does not shadow the packaged .desktop file.
+  install -Dm644 /dev/null "$resdir/distro-managed"
+}
